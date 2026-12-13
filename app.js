@@ -75,11 +75,11 @@ function metros(a, b) { // distancia aproximada, suficiente para ordenar locales
    La dirección del puente y la clave se guardan solo en este navegador, nunca en el código. */
 const CLAVE = 'ventas-nfc-v1', CLAVE_CFG = 'ventas-nfc-cfg';
 const Store = {
-  datos: {visitas: [], locales: [], pend: [], guiones: [], rutas: [], horas: []},
+  datos: {visitas: [], locales: [], pend: [], guiones: [], rutas: [], horas: [], placas: [], toques: {}},
   cfg: null, ocupado: false, error: false,
   cargar() {
     try {
-      const t = localStorage.getItem(CLAVE); if (t) this.datos = Object.assign({visitas: [], locales: [], pend: [], guiones: [], rutas: [], horas: []}, JSON.parse(t));
+      const t = localStorage.getItem(CLAVE); if (t) this.datos = Object.assign({visitas: [], locales: [], pend: [], guiones: [], rutas: [], horas: [], placas: [], toques: {}}, JSON.parse(t));
       const c = localStorage.getItem(CLAVE_CFG); if (c) this.cfg = JSON.parse(c);
     } catch (e) { this.falla = true; }
   },
@@ -93,7 +93,12 @@ const Store = {
     if (i >= 0) this.datos.rutas[i] = r; else this.datos.rutas.push(r);
     if (this.cfg) this.datos.pend.push({accion: 'ruta', dato: r}); this.guardar(); indexar(); this.sincronizar();
   },
-  borrarTodo() { this.datos = {visitas: [], locales: [], pend: [], guiones: this.datos.guiones, rutas: [], horas: []}; this.guardar(); indexar(); },
+  guardarPlaca(p) { // 2026-12-13: una placa se activa y su link se puede cambiar: se reemplaza por número (id)
+    const i = this.datos.placas.findIndex(x => x.id === p.id);
+    if (i >= 0) this.datos.placas[i] = p; else this.datos.placas.push(p);
+    this.datos.pend.push({accion: 'placa', dato: p}); this.guardar(); this.sincronizar();
+  },
+  borrarTodo() { this.datos = {visitas: [], locales: [], pend: [], guiones: this.datos.guiones, rutas: [], horas: [], placas: [], toques: {}}; this.guardar(); indexar(); },
 
   async llamar(cuerpo, cfg) {
     cfg = cfg || this.cfg;
@@ -131,6 +136,12 @@ const Store = {
       this.datos.rutas = Object.values(r);
     }
     if (j.horas) this.datos.horas = une(j.horas, this.datos.horas, 'hora'); // registro de horas de todo el grupo
+    if (j.placas) { // como las rutas: lo que aún está en la cola manda
+      const p = {}; j.placas.forEach(x => p[x.id] = x);
+      this.datos.pend.filter(x => x.accion === 'placa').forEach(x => p[x.dato.id] = x.dato);
+      this.datos.placas = Object.values(p).sort((a, b) => a.id.localeCompare(b.id));
+    }
+    if (j.toques) this.datos.toques = j.toques; // escaneos por placa
     if (j.guiones) { this.datos.guiones = j.guiones; cargarGuiones(); } // lo editado en la pestaña "Guiones" manda
     if (j.google) GINFO = j.google; // si la hoja tiene clave de Google y cuántas consultas quedan este mes
     this.guardar(); indexar();
@@ -143,7 +154,7 @@ const Store = {
     this.cfg = {url, clave}; this.guardarCfg();
     await this.enviarGuiones();
     // lo registrado en modo prueba también sube a la hoja
-    this.datos.pend = this.datos.locales.map(l => ({accion: 'local', dato: l})).concat(this.datos.visitas.map(v => ({accion: 'visita', dato: v})), (this.datos.rutas || []).map(r => ({accion: 'ruta', dato: r})), (this.datos.horas || []).map(h => ({accion: 'hora', dato: h})));
+    this.datos.pend = this.datos.locales.map(l => ({accion: 'local', dato: l})).concat(this.datos.visitas.map(v => ({accion: 'visita', dato: v})), (this.datos.rutas || []).map(r => ({accion: 'ruta', dato: r})), (this.datos.horas || []).map(h => ({accion: 'hora', dato: h})), (this.datos.placas || []).map(p => ({accion: 'placa', dato: p})));
     this.guardar();
     await this.sincronizar(); if (!this.error) await this.bajar();
   },
@@ -702,8 +713,38 @@ function vFicha(l) {
     ${b.perfil === 'no' ? '<button class="btn block" data-paso="perfil">No aparece en Google: ayudarle a crear su perfil</button>' : ''}
     ${i.venta ? '<button class="btn block" data-paso="control">Registrar control de reseñas</button>' : ''}`;
   if (S.paso) h += `<button class="btn block" data-paso="">Cancelar</button>`;
+  if (i.venta && !S.paso) h += placasHTML(l);
   if (i.vis.length) h += `<div class="card"><div class="label">Historial</div>${i.vis.slice().reverse().map(v => `<div><strong>${fechaCorta(v.fecha)}</strong> · ${v.resultado === 'control' ? 'Control' : EST[v.resultado][0]}${v.motivo ? ' (' + esc(v.motivo) + ')' : ''}${v.resenas !== '' ? ' · ' + esc(v.resenas) + ' reseñas' : ''}${v.nota ? ' · ' + esc(v.nota) : ''}</div>`).join('')}</div>`;
   return h;
+}
+
+/* ---------- placas (QR y chip NFC dinámicos, 2026-12-13) ----------
+   Cada placa impresa lleva solo su número: el QR y el chip abren p/?c=0001. La pestaña "Placas" de la hoja dice a
+   qué link lleva cada número; la página p/ le pregunta al puente y redirige. Activar = anotar número + link aquí. */
+const codigoPlaca = c => { const n = Number(String(c || '').replace(/\D/g, '').slice(0, 7)); return n >= 1 && n <= 999999 ? String(n).padStart(4, '0') : ''; };
+const linkPlaca = id => new URL('p/?c=' + id, location.href).href;
+const TIPO_PLACA = [['resenas', 'Reseñas de Google'], ['link', 'Linktree u otro link']];
+function placasHTML(l) {
+  const mias = (Store.datos.placas || []).filter(p => p.localId === l.id), t = Store.datos.toques || {};
+  const ayuda = S.b.plTipo === 'link' ? 'Pega el link de su Linktree, Instagram o página (debe partir con https://).'
+    : 'El link para dejar reseña lo da el dueño: en su perfil de Google (Google Maps o "Mi negocio"), botón "Pedir reseñas" > Compartir. Suele ser g.page/r/…';
+  return `<div class="card"><h2>Placas</h2>
+    ${mias.length ? mias.map(p => `<div class="row between"><div><strong>N.º ${esc(p.id)}</strong> · ${esc((TIPO_PLACA.find(x => x[0] === p.tipo) || TIPO_PLACA[1])[1])}<div class="sub">${esc(p.destino)}</div></div>${chip([(t[p.id] || 0) + ' escaneos', 'c-brand'])}</div>`).join('')
+      : '<p class="sub">Escribe el número impreso en la placa y a qué link debe llevar. Se puede cambiar después sin reimprimir.</p>'}
+    ${inp('plCodigo', 'N.º de la placa', 'text', 'inputmode="numeric" placeholder="0001"')}${sel('plTipo', 'Al escanear lleva a', TIPO_PLACA)}
+    ${inp('plDestino', 'Link', 'url', 'placeholder="https://g.page/r/…" autocapitalize="off"')}<p class="sub">${ayuda}</p>
+    ${Store.cfg ? '<button class="btn primary block" data-activar-placa="1">Activar placa</button>' : '<p class="sub">Para activar placas conecta la hoja en Resumen: viven ahí y las ve todo el grupo.</p>'}</div>`;
+}
+function activarPlaca() {
+  const l = LOC[S.localId], id = codigoPlaca(S.b.plCodigo), destino = String(S.b.plDestino || '').trim();
+  if (!Store.cfg) return toast('Conecta la hoja en Resumen para activar placas.');
+  if (!id) return toast('Escribe el número de la placa (ej. 0001).');
+  if (!/^https:\/\/\S+\.\S+/i.test(destino)) return toast('El link debe partir con https://');
+  const otra = (Store.datos.placas || []).find(p => p.id === id && p.localId !== l.id);
+  if (otra && S.b.plForzar !== id) { S.b.plForzar = id; return toast('La placa ' + id + ' ya es de ' + otra.local + '. Toca de nuevo para pasarla a este local.'); }
+  Store.guardarPlaca({id, localId: l.id, local: l.n, destino, tipo: S.b.plTipo || 'resenas', activadaPor: YO.nombre || '', equipo: YO.equipo || '', fecha: hoy()});
+  S.b.plCodigo = ''; S.b.plDestino = ''; S.b.plForzar = ''; render();
+  toast('Placa ' + id + ' activada. Pruébala escaneándola en un minuto.');
 }
 
 /* ---------- pantalla: mini diagnóstico (para mostrarle el teléfono al dueño) ---------- */
@@ -1001,6 +1042,10 @@ function vResumen() {
   ${vSondeo(V)}
   <div class="card"><h2>Por qué dicen que no</h2>${mm.map(([k, n]) => `<div class="bar"><div><div>${esc(k)}</div><div class="track"><div class="fill" style="width:${n / max * 100}%"></div></div></div><b>${n}</b></div>`).join('') || '<p class="sub">Todavía no hay rechazos registrados.</p>'}</div>
   <div class="card"><h2>Reseñas antes y después</h2>${casos.length ? `<table><thead><tr><th>Local</th><th class="n">Antes</th><th class="n">Después</th></tr></thead><tbody>${casos.map(c => `<tr><td>${esc(c[0])}</td><td class="n">${esc(c[1])}</td><td class="n">${esc(c[2])}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">Aparecen aquí al registrar la primera venta.</p>'}</div>
+  ${(pl => { const t = Store.datos.toques || {}, total = pl.reduce((a, p) => a + (t[p.id] || 0), 0);
+    return `<div class="card"><h2>Placas</h2>${pl.length ? `<p class="sub">${pl.length} activadas · ${total} escaneos en total. Se activan desde la ficha de un local vendido.</p>
+      <table><thead><tr><th>N.º</th><th>Local</th><th class="n">Escaneos</th></tr></thead><tbody>${pl.map(p => `<tr><td><a href="${esc(linkPlaca(p.id))}" target="_blank" rel="noopener">${esc(p.id)}</a></td><td>${esc(p.local)}</td><td class="n">${t[p.id] || 0}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="sub">Aún no hay placas activadas. Se activan desde la ficha de un local vendido.</p>'}<a class="btn block" href="placas.html" target="_blank" rel="noopener">Imprimir QR de placas</a></div>`; })(Store.datos.placas || [])}
   <div class="card"><h2>Respaldo</h2><p class="sub">Descarga todas las visitas en un archivo que Excel abre directo.</p>
     <button class="btn block" data-csv="1">Descargar visitas (CSV)</button></div>
   <div class="card"><h2>Hoja de Google</h2>${Store.cfg
@@ -1107,6 +1152,7 @@ document.addEventListener('click', e => {
     Store.guardarRuta(Object.assign({}, r, {estado: 'cerrada'})); toast('Ruta cerrada. Los locales que faltaban quedan libres.'); return ir('rutas');
   }
   if (d.ver) { S.ver = d.ver; return render(); }
+  if (d.activarPlaca) return activarPlaca();
   if (d.hmin) { S.b.hMin = d.hmin; return render(); }
   if (d.guardarHora) {
     if (!YO.nombre) { toast('Primero escribe tu nombre.'); return ir('hoy'); }
@@ -1192,7 +1238,7 @@ document.addEventListener('input', e => {
   if (t.dataset.f) S.b[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value;
 });
 document.addEventListener('change', e => { // al salir de estos campos se redibuja para actualizar la comparación y los botones
-  if (S.localId && ['resenas', 'perfil', 'nota', 'nfc', 'antiguedad'].includes(e.target.dataset.f)) render();
+  if (S.localId && ['resenas', 'perfil', 'nota', 'nfc', 'antiguedad', 'plTipo'].includes(e.target.dataset.f)) render();
   if (e.target.id === 'r-n') { S.rN = +e.target.value; }
   if (e.target.id === 'r-fam') { S.rFam = e.target.value; render(); }
   if (e.target.id === 'r-foco') { S.rFoco = e.target.checked; }

@@ -19,6 +19,11 @@ const COLS_LOCAL = ['id','n','fam','tipo','tipoN','dir','lat','lon',
 const COLS_RUTA = ['id','fecha','equipo','creador','zona','nombre','locales','estado'];
 // Registro de horas (pestaña Plan de la app): todo lo que no es visita a un local. Meta: 30 h por persona a la semana.
 const COLS_HORA = ['id','fecha','vendedor','equipo','actividad','minutos','nota'];
+// Placas (QR + NFC dinámicos, 2026-12-13): cada placa impresa lleva solo su número (id, ej. "0001"). Aquí se
+// anota a qué link lleva; al escanear, la página p/ de la app le pregunta al puente (doGet, sin clave) y redirige.
+// Cada escaneo queda en "Toques". Cambiar el destino aquí cambia la placa sin reimprimirla.
+const COLS_PLACA = ['id','localId','local','destino','tipo','activadaPor','equipo','fecha'];
+const COLS_TOQUE = ['id','placa','fecha'];
 const ACTIVIDADES = [['venta','Venta en terreno',14],['produccion','Producción y armado',4],['personalizacion','Personalización y programación',3],
   ['instalacion','Instalación y entrega',3],['redes','Marketing y redes sociales',3],['postventa','Postventa y seguimiento',1],['reunion','Reunión, finanzas y registro',2]];
 const TIEMPO_VISITA = {no: 8, volver: 15, perfil: 15, vendido: 25, control: 5}; // si la visita no trae minutos
@@ -198,6 +203,8 @@ function prepararHoja() {
   hoja_('Guiones', COLS_GUION);
   hoja_('Rutas', COLS_RUTA);
   hoja_('Horas', COLS_HORA);
+  hoja_('Placas', COLS_PLACA);
+  hoja_('Toques', COLS_TOQUE);
   ['Sondeo', 'Resumen horas', 'Seguimiento', 'Rendición', 'Motivos', 'Casos', 'Encuesta'].forEach(function (n) { hoja_(n); });
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('CLAVE')) p.setProperty('CLAVE', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
@@ -211,8 +218,33 @@ function verClave() {
 }
 
 /* ---------- lo que llama la app ---------- */
-function doGet() { // solo para comprobar en el navegador que la publicación quedó activa
-  return ContentService.createTextOutput('LinkPoint: conexión activa.');
+// Sin parámetros: comprobar en el navegador que la publicación quedó activa.
+// Con ?c=0001: a dónde lleva esa placa (lo pide la página p/ al escanear). No pide clave porque solo entrega
+// el link público del local; anota el toque. Con &callback=fn responde como JSONP (funciona desde cualquier página).
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (!p.c) return ContentService.createTextOutput('LinkPoint: conexión activa.');
+  const id = codigoPlaca_(p.c);
+  let r = {ok: false, error: 'sin-activar'};
+  const placa = id && leer_('Placas', COLS_PLACA).filter(function (x) { return x.id === id; })[0];
+  if (placa && /^https:\/\//i.test(placa.destino)) {
+    r = {ok: true, destino: placa.destino};
+    try { // el conteo nunca debe impedir abrir la placa
+      hoja_('Toques', COLS_TOQUE).appendRow([Utilities.getUuid().slice(0, 8), id, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm')]);
+    } catch (err) {}
+  } else if (!id) r = {ok: false, error: 'codigo'};
+  const cb = String(p.callback || '');
+  if (/^[A-Za-z_$][\w$]{0,40}$/.test(cb)) return ContentService.createTextOutput(cb + '(' + JSON.stringify(r) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  return json_(r);
+}
+function codigoPlaca_(c) { // "1", "001", "0001" -> "0001"; cualquier otra cosa -> ''
+  const n = Number(String(c == null ? '' : c).replace(/\D/g, '').slice(0, 7));
+  return n >= 1 && n <= 999999 ? String(n).padStart(4, '0') : '';
+}
+function toquesPorPlaca_() {
+  const t = {};
+  leer_('Toques', COLS_TOQUE).forEach(function (x) { t[x.placa] = (t[x.placa] || 0) + 1; });
+  return t;
 }
 
 function doPost(e) {
@@ -226,6 +258,7 @@ function doPost(e) {
   if (d.accion === 'cerca') return json_(cercaGoogle_(d));
   if (d.accion === 'todo') return json_({ok: true, google: {activo: !!PropertiesService.getScriptProperties().getProperty('GOOGLE_KEY'), quedan: quedan_()}, visitas: leer_('Visitas', COLS), locales: leer_('Locales agregados', COLS_LOCAL),
     rutas: leer_('Rutas', COLS_RUTA), horas: leer_('Horas', COLS_HORA),
+    placas: leer_('Placas', COLS_PLACA), toques: toquesPorPlaca_(),
     guiones: leer_('Guiones', COLS_GUION).map(function (g) { return {clave: g.clave, texto: g.texto}; })});
   if (d.accion === 'guiones') { // agrega solo los textos que la pestaña aún no tiene; lo ya editado aquí no se toca
     const g = hoja_('Guiones', COLS_GUION);
@@ -242,6 +275,11 @@ function doPost(e) {
     else if (d.accion === 'local') agregar_('Locales agregados', COLS_LOCAL, d.dato);
     else if (d.accion === 'ruta') reemplazar_('Rutas', COLS_RUTA, d.dato);
     else if (d.accion === 'hora') { agregar_('Horas', COLS_HORA, d.dato); recalcular(); }
+    else if (d.accion === 'placa') { // activar o cambiar el destino de una placa (se reemplaza por número)
+      const id = codigoPlaca_(d.dato && d.dato.id);
+      if (!id || !/^https:\/\//i.test(d.dato.destino || '')) return json_({ok: false, error: 'placa'});
+      reemplazar_('Placas', COLS_PLACA, Object.assign({}, d.dato, {id: id}));
+    }
     else return json_({ok: false, error: 'accion'});
   } finally { candado.releaseLock(); }
   return json_({ok: true});

@@ -49,6 +49,17 @@ Las 5 etapas quedaron hechas el 2026-11-30:
    Overture con `juntar()` (descarta de Overture lo que tiene nombre parecido a menos de 60 m de un local
    OSM). Ids `ovt-<id de Overture>`. Prueba en Peñalolén: 417 locales visitables con solo OSM, 1.184 con
    ambos. Se regenera con `herramientas/overture/` (DuckDB). Google sigue sin clave (cuesta ~$24.000).
+   **Placas con QR y NFC propios** (2026-12-13, en vez de pagar un servicio de QR dinámico): cada placa lleva
+   solo su número (`0001`…). El QR y el chip abren `p/?c=0001` (`p/index.html`), que pregunta al puente
+   (`doGet` con `?c=`, sin clave, JSONP) a qué link lleva y redirige; cada escaneo queda en la pestaña "Toques".
+   El destino vive en la pestaña "Placas" (`COLS_PLACA`, acción `placa`, reemplaza por número) y se activa o
+   cambia desde la ficha de un local vendido; Resumen muestra placas y escaneos. `placas.html` genera las hojas
+   de QR numerados para imprimir (librería qrcode-generator 1.4.4 desde cdnjs). **Excepción a "la dirección del
+   puente no va en el código":** `p/puente.js` la tiene, porque las placas la necesitan; sin la clave no se
+   puede escribir. Si el puente cambia de dirección, se cambia ahí (si no, todas las placas dejan de abrir).
+   Las placas impresas apuntan a https://linkpoint-cl.github.io/p/?c=…: esa dirección (organización y repositorio)
+   no se puede cambiar sin dejar las placas sin abrir. Si se compra un dominio, decidirlo
+   antes de imprimir en masa.
 4. **Estadísticas**: Resumen muestra, con filtro grupo/equipo/yo, "% receptivo" (recibimiento 4 o 5) y
    promedios por familia, tipo, comuna, años, rasgos, integrante, equipo y hora, y qué se vendió. El puente
    escribe lo mismo en la pestaña "Sondeo".
@@ -66,7 +77,7 @@ su app a esa misma hoja (misma dirección y clave del puente); los resultados se
 Sin clave, la ficha no ofrece "Traer datos de Google": se anota a mano con "Abrir en Google Maps". Si el
 grupo quiere el botón, alguien crea su propia clave y `LIMITE_MES` la protege. La hoja de Bastián ya no
 se usa. El menú del puente ahora se llama "LinkPoint" (antes "Ventas NFC"). Desde el 2026-11-30 LinkPoint
-vive en el repositorio de Felipe, `PipeSan2/linkpoint` (https://pipesan2.github.io/linkpoint/), separado
+vive en la organización de GitHub `linkpoint-cl` (de Felipe), repositorio `linkpoint-cl/linkpoint-cl.github.io` (https://linkpoint-cl.github.io/; hasta el 2026-12-13 fue `PipeSan2/linkpoint`), separado
 del de Bastián (`bastipanda/ruta-notas`), que quedó como él lo tenía. Nunca subir nada al de Bastián:
 en la copia local su repositorio es el remoto `primo` y el de Felipe es `origin`.
 "Horas de menos circulación" no viene de Google (su API no entrega horas punta): se anota a mano y/o se
@@ -263,9 +274,9 @@ Para cambiar de sector: editar las coordenadas en `datos/consulta-osm.txt`, volv
 `node herramientas/preparar-locales.js`.
 
 ## Cómo publicar
-- Repositorio público en GitHub: `PipeSan2/linkpoint` (cuenta de Felipe; la carpeta local es
+- Repositorio público en GitHub: `linkpoint-cl/linkpoint-cl.github.io` (organización de Felipe; la carpeta local es
   `C:\Users\felip\ruta-notas`). Es público porque GitHub Pages gratis lo exige.
-- La app se sirve con GitHub Pages desde la rama `main`: https://pipesan2.github.io/linkpoint/
+- La app se sirve con GitHub Pages desde la rama `main`: https://linkpoint-cl.github.io/ (la dirección antigua pipesan2.github.io/linkpoint ya no abre)
 - Publicar un cambio = commit + `git push origin main` (con el OK de Felipe). GitHub tarda uno o dos minutos en
   actualizar la página. En el teléfono puede hacer falta recargar para ver la versión nueva.
 - Al cambiar `app.js`, `estilos.css`, `guiones.js` o `datos/locales.js`, subir el número `?v=` de ese

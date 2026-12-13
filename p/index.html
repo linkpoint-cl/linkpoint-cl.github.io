@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>LinkPoint</title>
+<!-- Página a la que apunta cada placa (QR y chip NFC): p/?c=0001. Pregunta al puente a qué link lleva esa
+     placa y redirige. Así una placa impresa se puede activar o cambiar sin reimprimirla. -->
+<style>
+  :root { --fondo: #f6f8f8; --texto: #0f2a30; --suave: #5b6f73; --marca: #0b5c6b; }
+  @media (prefers-color-scheme: dark) { :root { --fondo: #0f171d; --texto: #e6eef0; --suave: #9db0b4; --marca: #5cc3d4; } }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 24px 16px; box-sizing: border-box; text-align: center; }
+  img { width: 64px; height: 64px; border-radius: 14px; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; color: var(--suave); max-width: 320px; }
+  a { color: var(--marca); font-weight: 600; }
+  .giro { width: 28px; height: 28px; border: 3px solid var(--suave); border-top-color: var(--marca);
+    border-radius: 50%; animation: g .8s linear infinite; }
+  @keyframes g { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <img src="../iconos/icono-180.png" alt="">
+  <h1 id="titulo">Abriendo…</h1>
+  <div class="giro" id="giro"></div>
+  <p id="texto"></p>
+</main>
+<script src="puente.js?v=1"></script>
+<script>
+(function () {
+  var codigo = (new URLSearchParams(location.search).get('c') || '').replace(/\D/g, '');
+  var $ = function (id) { return document.getElementById(id); };
+  function mostrar(titulo, texto) {
+    $('giro').hidden = true; $('titulo').textContent = titulo; $('texto').innerHTML = texto;
+  }
+  function porActivar() {
+    mostrar('Placa LinkPoint' + (codigo ? ' n.º ' + codigo : ''),
+      'Esta placa todavía no está activada. Si es de tu local, escríbenos y la dejamos lista.');
+  }
+  if (!codigo || !window.LINKPOINT_PUENTE) return porActivar();
+  // JSONP: el puente responde llamando a esta función. Funciona desde cualquier página sin permisos extra.
+  var listo = false;
+  window.__placa = function (r) {
+    listo = true;
+    if (r && r.ok && /^https:\/\//i.test(r.destino)) location.replace(r.destino);
+    else porActivar();
+  };
+  var s = document.createElement('script');
+  s.src = window.LINKPOINT_PUENTE + '?c=' + encodeURIComponent(codigo) + '&callback=__placa&t=' + Date.now();
+  s.onerror = function () { if (!listo) mostrar('Sin conexión', 'No pudimos abrir la placa. Revisa tu señal e inténtalo de nuevo.'); };
+  document.body.appendChild(s);
+  setTimeout(function () { if (!listo) mostrar('Está tardando…', 'Revisa tu señal e inténtalo de nuevo.'); }, 15000);
+})();
+</script>
+</body>
+</html>

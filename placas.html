@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Placas LinkPoint</title>
+<!-- Genera hojas de QR numerados para imprimir. Cada QR abre p/?c=<número>; a qué link lleva se decide después,
+     al activar la placa en la app. El mismo link se graba en el chip NFC de esa placa (con la app NFC Tools). -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root { --fondo: #f6f8f8; --texto: #0f2a30; --suave: #5b6f73; --marca: #0b5c6b; --borde: #d5dfe1; --tarjeta: #fff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fondo: #0f171d; --texto: #e6eef0; --suave: #9db0b4; --marca: #5cc3d4; --borde: #2a3a42; --tarjeta: #16222a; } }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .panel { max-width: 760px; margin: 0 auto; padding: 20px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 14px; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; background: var(--tarjeta);
+    border: 1px solid var(--borde); border-radius: 12px; padding: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
+  input, select { font: inherit; padding: 8px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); min-width: 0; }
+  .ancho { grid-column: 1 / -1; }
+  button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 0; background: var(--marca); color: #fff; cursor: pointer; }
+  #aviso { color: #b3261e; }
+  /* hoja carta, cada QR del tamaño elegido; el número abajo sirve para activarla en la app */
+  #hoja { display: flex; flex-wrap: wrap; gap: 6mm; justify-content: flex-start; padding: 16px; background: #fff; color: #000; margin-top: 16px; border-radius: 12px; }
+  .qr { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; break-inside: avoid; }
+  .qr svg { display: block; width: var(--tam); height: var(--tam); }
+  .qr b { font: 600 calc(var(--tam) * 0.09)/1 "Segoe UI", Roboto, sans-serif; letter-spacing: .04em; }
+  @media print {
+    @page { size: letter; margin: 10mm; }
+    body { background: #fff; }
+    .panel > :not(#hoja) { display: none; }
+    .panel { max-width: none; padding: 0; }
+    #hoja { margin: 0; padding: 0; border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Placas LinkPoint</h1>
+  <p class="sub">QR numerados para imprimir. Todos se ven distintos porque llevan su número. A qué local llevan se decide después, en la app (ficha del local vendido &gt; Placas).</p>
+  <form id="f">
+    <label>Desde el n.º<input id="desde" type="number" min="1" value="1"></label>
+    <label>Hasta el n.º<input id="hasta" type="number" min="1" value="40"></label>
+    <label>Tamaño del QR (cm)<input id="tam" type="number" min="1.5" max="15" step="0.5" value="3"></label>
+    <label>Resistencia a daños<select id="nivel"><option value="M">Normal (QR más simple)</option><option value="Q" selected>Alta (recomendada)</option><option value="H">Máxima (si lleva logo encima)</option></select></label>
+    <label class="ancho">Dirección base (cada QR abre esta dirección + el número)<input id="base" type="url"></label>
+    <div class="ancho"><button type="submit">Generar</button> <button type="button" id="imprimir">Imprimir o guardar PDF</button></div>
+    <p class="ancho sub" id="aviso" hidden></p>
+    <p class="ancho sub" id="info"></p>
+  </form>
+  <div id="hoja"></div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  $('base').value = new URL('p/?c=', location.href).href;
+  function pad(n) { return String(n).padStart(4, '0'); }
+  function generar(e) {
+    if (e) e.preventDefault();
+    var aviso = $('aviso'); aviso.hidden = true;
+    if (!window.qrcode) { aviso.hidden = false; aviso.textContent = 'No se pudo cargar el generador de QR. Revisa la conexión y recarga.'; return; }
+    var d = Math.max(1, parseInt($('desde').value, 10) || 1), h = Math.max(d, parseInt($('hasta').value, 10) || d);
+    if (h - d > 999) { h = d + 999; $('hasta').value = h; }
+    var base = $('base').value.trim(), tam = parseFloat($('tam').value) || 3, nivel = $('nivel').value;
+    if (!/^https:\/\//i.test(base)) { aviso.hidden = false; aviso.textContent = 'La dirección base debe partir con https://'; return; }
+    var hoja = $('hoja'); hoja.style.setProperty('--tam', tam + 'cm'); hoja.innerHTML = '';
+    for (var n = d; n <= h; n++) {
+      var q = qrcode(0, nivel); q.addData(base + pad(n)); q.make();
+      var div = document.createElement('div'); div.className = 'qr';
+      div.innerHTML = q.createSvgTag({cellSize: 4, margin: 2, scalable: true}) + '<b>' + pad(n) + '</b>';
+      hoja.appendChild(div);
+    }
+    $('info').textContent = (h - d + 1) + ' placas, de la ' + pad(d) + ' a la ' + pad(h) + '. Ejemplo: ' + base + pad(d) +
+      ' (este mismo link se graba en el chip NFC de esa placa).';
+  }
+  $('f').addEventListener('submit', generar);
+  $('imprimir').addEventListener('click', function () { window.print(); });
+  generar();
+})();
+</script>
+</body>
+</html>
