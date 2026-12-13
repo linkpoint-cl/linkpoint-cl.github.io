@@ -713,7 +713,7 @@ function vFicha(l) {
     ${b.perfil === 'no' ? '<button class="btn block" data-paso="perfil">No aparece en Google: ayudarle a crear su perfil</button>' : ''}
     ${i.venta ? '<button class="btn block" data-paso="control">Registrar control de reseñas</button>' : ''}`;
   if (S.paso) h += `<button class="btn block" data-paso="">Cancelar</button>`;
-  if (i.venta && !S.paso) h += placasHTML(l);
+  if (!S.paso) h += placasHTML(l); // 2026-12-13: se puede activar en cualquier local, sin registrar la venta antes
   if (i.vis.length) h += `<div class="card"><div class="label">Historial</div>${i.vis.slice().reverse().map(v => `<div><strong>${fechaCorta(v.fecha)}</strong> · ${v.resultado === 'control' ? 'Control' : EST[v.resultado][0]}${v.motivo ? ' (' + esc(v.motivo) + ')' : ''}${v.resenas !== '' ? ' · ' + esc(v.resenas) + ' reseñas' : ''}${v.nota ? ' · ' + esc(v.nota) : ''}</div>`).join('')}</div>`;
   return h;
 }
@@ -1043,9 +1043,9 @@ function vResumen() {
   <div class="card"><h2>Por qué dicen que no</h2>${mm.map(([k, n]) => `<div class="bar"><div><div>${esc(k)}</div><div class="track"><div class="fill" style="width:${n / max * 100}%"></div></div></div><b>${n}</b></div>`).join('') || '<p class="sub">Todavía no hay rechazos registrados.</p>'}</div>
   <div class="card"><h2>Reseñas antes y después</h2>${casos.length ? `<table><thead><tr><th>Local</th><th class="n">Antes</th><th class="n">Después</th></tr></thead><tbody>${casos.map(c => `<tr><td>${esc(c[0])}</td><td class="n">${esc(c[1])}</td><td class="n">${esc(c[2])}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">Aparecen aquí al registrar la primera venta.</p>'}</div>
   ${(pl => { const t = Store.datos.toques || {}, total = pl.reduce((a, p) => a + (t[p.id] || 0), 0);
-    return `<div class="card"><h2>Placas</h2>${pl.length ? `<p class="sub">${pl.length} activadas · ${total} escaneos en total. Se activan desde la ficha de un local vendido.</p>
+    return `<div class="card"><h2>Placas</h2>${pl.length ? `<p class="sub">${pl.length} activadas · ${total} escaneos en total. Se activan desde la ficha de cada local.</p>
       <table><thead><tr><th>N.º</th><th>Local</th><th class="n">Escaneos</th></tr></thead><tbody>${pl.map(p => `<tr><td><a href="${esc(linkPlaca(p.id))}" target="_blank" rel="noopener">${esc(p.id)}</a></td><td>${esc(p.local)}</td><td class="n">${t[p.id] || 0}</td></tr>`).join('')}</tbody></table>`
-      : '<p class="sub">Aún no hay placas activadas. Se activan desde la ficha de un local vendido.</p>'}<a class="btn block" href="placas.html" target="_blank" rel="noopener">Imprimir QR de placas</a></div>`; })(Store.datos.placas || [])}
+      : '<p class="sub">Aún no hay placas activadas. Se activan desde la ficha de cada local.</p>'}<a class="btn block" href="placas.html" target="_blank" rel="noopener">Imprimir QR de placas</a></div>`; })(Store.datos.placas || [])}
   <div class="card"><h2>Respaldo</h2><p class="sub">Descarga todas las visitas en un archivo que Excel abre directo.</p>
     <button class="btn block" data-csv="1">Descargar visitas (CSV)</button></div>
   <div class="card"><h2>Hoja de Google</h2>${Store.cfg
