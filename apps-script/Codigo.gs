@@ -228,7 +228,7 @@ function doGet(e) {
   if (!pedida) return ContentService.createTextOutput('LinkPoint: conexión activa.');
   const id = codigoPlaca_(pedida);
   let r = {ok: false, error: 'sin-activar'};
-  const placa = id && leer_('Placas', COLS_PLACA).filter(function (x) { return x.id === id; })[0];
+  const placa = id && placas_().filter(function (x) { return x.id === id; })[0];
   if (placa && /^https:\/\//i.test(placa.destino)) {
     r = {ok: true, destino: placa.destino};
     try { // el conteo nunca debe impedir abrir la placa
@@ -242,6 +242,23 @@ function doGet(e) {
 function codigoPlaca_(c) { // "1", "001", "0001" -> "0001"; cualquier otra cosa -> ''
   const n = Number(String(c == null ? '' : c).replace(/\D/g, '').slice(0, 7));
   return n >= 1 && n <= 999999 ? String(n).padStart(4, '0') : '';
+}
+// Google Sheets puede convertir "0001" en el número 1: por eso los números se comparan siempre normalizados
+// ("1" y "0001" son la misma placa) y, si una placa aparece repetida, vale la última fila.
+function placas_() {
+  const p = {};
+  leer_('Placas', COLS_PLACA).forEach(function (x) { const id = codigoPlaca_(x.id); if (id) p[id] = Object.assign(x, {id: id}); });
+  return Object.keys(p).sort().map(function (k) { return p[k]; });
+}
+function guardarPlaca_(dato) { // como reemplazar_, pero reconoce "1" y "0001" como la misma placa
+  const h = hoja_('Placas', COLS_PLACA), n = h.getLastRow();
+  h.getRange(2, 1, Math.max(h.getMaxRows() - 1, 1), 1).setNumberFormat('@'); // el número, siempre como texto
+  const fila = COLS_PLACA.map(function (c) { return texto_(dato[c]); });
+  if (n > 1) {
+    const ids = h.getRange(2, 1, n - 1, 1).getDisplayValues();
+    for (let i = ids.length - 1; i >= 0; i--) if (codigoPlaca_(ids[i][0]) === dato.id) { h.getRange(i + 2, 1, 1, COLS_PLACA.length).setValues([fila]); return; }
+  }
+  h.appendRow(fila);
 }
 function toquesPorPlaca_() {
   const t = {};
@@ -260,7 +277,7 @@ function doPost(e) {
   if (d.accion === 'cerca') return json_(cercaGoogle_(d));
   if (d.accion === 'todo') return json_({ok: true, google: {activo: !!PropertiesService.getScriptProperties().getProperty('GOOGLE_KEY'), quedan: quedan_()}, visitas: leer_('Visitas', COLS), locales: leer_('Locales agregados', COLS_LOCAL),
     rutas: leer_('Rutas', COLS_RUTA), horas: leer_('Horas', COLS_HORA),
-    placas: leer_('Placas', COLS_PLACA), toques: toquesPorPlaca_(),
+    placas: placas_(), toques: toquesPorPlaca_(),
     guiones: leer_('Guiones', COLS_GUION).map(function (g) { return {clave: g.clave, texto: g.texto}; })});
   if (d.accion === 'guiones') { // agrega solo los textos que la pestaña aún no tiene; lo ya editado aquí no se toca
     const g = hoja_('Guiones', COLS_GUION);
@@ -280,7 +297,7 @@ function doPost(e) {
     else if (d.accion === 'placa') { // activar o cambiar el destino de una placa (se reemplaza por número)
       const id = codigoPlaca_(d.dato && d.dato.id);
       if (!id || !/^https:\/\//i.test(d.dato.destino || '')) return json_({ok: false, error: 'placa'});
-      reemplazar_('Placas', COLS_PLACA, Object.assign({}, d.dato, {id: id}));
+      guardarPlaca_(Object.assign({}, d.dato, {id: id}));
     }
     else return json_({ok: false, error: 'accion'});
   } finally { candado.releaseLock(); }
