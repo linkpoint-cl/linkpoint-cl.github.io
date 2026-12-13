@@ -51,7 +51,7 @@ Las 5 etapas quedaron hechas el 2026-11-30:
    ambos. Se regenera con `herramientas/overture/` (DuckDB). Google sigue sin clave (cuesta ~$24.000).
    **Placas con QR y NFC propios** (2026-12-13, en vez de pagar un servicio de QR dinámico): cada placa lleva
    solo su número (`0001`…). El QR y el chip abren `p/?c=0001` (`p/index.html`), que pregunta al puente
-   (`doGet` con `?c=`, sin clave, JSONP) a qué link lleva y redirige; cada escaneo queda en la pestaña "Toques".
+   (`doGet` con `?placa=`, sin clave, JSONP; ojo: Google responde 400 a un parámetro `c` en `/exec`) a qué link lleva y redirige; cada escaneo queda en la pestaña "Toques".
    El destino vive en la pestaña "Placas" (`COLS_PLACA`, acción `placa`, reemplaza por número) y se activa o
    cambia desde la ficha de un local vendido; Resumen muestra placas y escaneos. `placas.html` genera las hojas
    de QR numerados para imprimir (librería qrcode-generator 1.4.4 desde cdnjs). **Excepción a "la dirección del

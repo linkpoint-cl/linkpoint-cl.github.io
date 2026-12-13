@@ -223,8 +223,10 @@ function verClave() {
 // el link público del local; anota el toque. Con &callback=fn responde como JSONP (funciona desde cualquier página).
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (!p.c) return ContentService.createTextOutput('LinkPoint: conexión activa.');
-  const id = codigoPlaca_(p.c);
+  // la página manda "placa" (Google rechaza con error 400 un parámetro llamado "c" que no sea 1)
+  const pedida = p.placa || p.c;
+  if (!pedida) return ContentService.createTextOutput('LinkPoint: conexión activa.');
+  const id = codigoPlaca_(pedida);
   let r = {ok: false, error: 'sin-activar'};
   const placa = id && leer_('Placas', COLS_PLACA).filter(function (x) { return x.id === id; })[0];
   if (placa && /^https:\/\//i.test(placa.destino)) {

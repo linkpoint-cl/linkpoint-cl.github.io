@@ -51,7 +51,7 @@
     else porActivar();
   };
   var s = document.createElement('script');
-  s.src = window.LINKPOINT_PUENTE + '?c=' + encodeURIComponent(codigo) + '&callback=__placa&t=' + Date.now();
+  s.src = window.LINKPOINT_PUENTE + '?placa=' + encodeURIComponent(codigo) + '&callback=__placa&t=' + Date.now();
   s.onerror = function () { if (!listo) mostrar('Sin conexión', 'No pudimos abrir la placa. Revisa tu señal e inténtalo de nuevo.'); };
   document.body.appendChild(s);
   setTimeout(function () { if (!listo) mostrar('Está tardando…', 'Revisa tu señal e inténtalo de nuevo.'); }, 15000);
