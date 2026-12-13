@@ -53,7 +53,9 @@ Las 5 etapas quedaron hechas el 2026-11-30:
    solo su número (`0001`…). El QR y el chip abren `p/?c=0001` (`p/index.html`), que pregunta al puente
    (`doGet` con `?placa=`, sin clave, JSONP; ojo: Google responde 400 a un parámetro `c` en `/exec`) a qué link lleva y redirige; cada escaneo queda en la pestaña "Toques".
    El destino vive en la pestaña "Placas" (`COLS_PLACA`, acción `placa`, reemplaza por número) y se activa o
-   cambia desde la ficha de un local vendido; Resumen muestra placas y escaneos. `placas.html` genera las hojas
+   cambia en la pestaña **Placas** de la app (`vPlacas`): número + nombre del local escrito a mano + link, sin
+   buscar el local en la lista (`localId` queda vacío). Ahí también se ven las activadas y sus escaneos.
+   El puente normaliza los números (`codigoPlaca_`): Sheets convierte "0001" en 1. `placas.html` genera las hojas
    de QR numerados para imprimir (librería qrcode-generator 1.4.4 desde cdnjs). **Excepción a "la dirección del
    puente no va en el código":** `p/puente.js` la tiene, porque las placas la necesitan; sin la clave no se
    puede escribir. Si el puente cambia de dirección, se cambia ahí (si no, todas las placas dejan de abrir).
