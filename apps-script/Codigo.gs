@@ -262,7 +262,7 @@ function guardarPlaca_(dato) { // como reemplazar_, pero reconoce "1" y "0001" c
 }
 function toquesPorPlaca_() {
   const t = {};
-  leer_('Toques', COLS_TOQUE).forEach(function (x) { t[x.placa] = (t[x.placa] || 0) + 1; });
+  leer_('Toques', COLS_TOQUE).forEach(function (x) { const id = codigoPlaca_(x.placa); if (id) t[id] = (t[id] || 0) + 1; });
   return t;
 }
 
